@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bilibili字幕抓取工具</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: linear-gradient(135deg, #0d1117, #161b22); min-height: 100vh; color: #c9d1d9; padding: 40px 20px; }
+        .container { max-width: 900px; margin: 0 auto; }
+        h1 { text-align: center; font-size: 2em; margin-bottom: 30px; background: linear-gradient(90deg, #00d4ff, #ff6b9d); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .card { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 30px; margin-bottom: 25px; border: 1px solid rgba(255,255,255,0.1); }
+        .input-group { display: flex; gap: 12px; margin-bottom: 20px; }
+        input { flex: 1; padding: 14px 18px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: #fff; font-size: 1em; }
+        input:focus { outline: none; border-color: #00d4ff; }
+        button { padding: 14px 28px; border-radius: 10px; border: none; cursor: pointer; font-size: 1em; font-weight: bold; transition: all 0.3s; }
+        .btn-primary { background: linear-gradient(135deg, #00d4ff, #0099cc); color: #fff; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 5px 20px rgba(0,212,255,0.3); }
+        .btn-secondary { background: rgba(255,255,255,0.1); color: #c9d1d9; border: 1px solid rgba(255,255,255,0.2); }
+        .btn-secondary:hover { background: rgba(255,255,255,0.15); }
+        .btn-download { background: linear-gradient(135deg, #ff6b9d, #c44569); color: #fff; }
+        #status { padding: 15px; border-radius: 10px; margin-bottom: 20px; display: none; font-size: 0.9em; }
+        .status-info { background: rgba(0,212,255,0.1); border: 1px solid rgba(0,212,255,0.3); color: #00d4ff; }
+        .status-error { background: rgba(255,107,157,0.1); border: 1px solid rgba(255,107,157,0.3); color: #ff6b9d; }
+        .status-success { background: rgba(0,255,136,0.1); border: 1px solid rgba(0,255,136,0.3); color: #00ff88; }
+        .subtitle-list { max-height: 400px; overflow-y: auto; background: rgba(0,0,0,0.3); border-radius: 10px; padding: 20px; }
+        .subtitle-item { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05); display: flex; gap: 15px; font-size: 0.9em; }
+        .subtitle-item:last-child { border-bottom: none; }
+        .time { color: #00d4ff; font-family: monospace; white-space: nowrap; min-width: 100px; }
+        .content { flex: 1; line-height: 1.5; }
+        .stats { display: flex; gap: 30px; margin-bottom: 20px; }
+        .stat { text-align: center; }
+        .stat .num { font-size: 2em; font-weight: bold; color: #00d4ff; }
+        .stat .label { color: #888; font-size: 0.85em; }
+        .actions { display: flex; gap: 12px; margin-top: 20px; }
+        pre { background: rgba(0,0,0,0.4); padding: 20px; border-radius: 10px; overflow-x: auto; font-size: 0.8em; line-height: 1.6; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎬 Bilibili字幕抓取工具</h1>
+        
+        <div class="card">
+            <h3 style="margin-bottom:15px;">📺 输入视频信息</h3>
+            <div class="input-group">
+                <input type="text" id="bvInput" placeholder="输入BV号（如: BV1YQDsBHEeJ）或完整URL" value="BV1YQDsBHEeJ">
+                <button class="btn-primary" onclick="fetchSubtitles()">抓取字幕</button>
+            </div>
+            <div style="font-size:0.85em;color:#888;">
+                示例: BV1YQDsBHEeJ 或 https://www.bilibili.com/video/BV1YQDsBHEeJ/
+            </div>
+        </div>
+
+        <div id="status"></div>
+
+        <div id="resultSection" class="card hidden">
+            <h3 style="margin-bottom:15px;">📊 抓取结果</h3>
+            <div class="stats">
+                <div class="stat"><div class="num" id="totalCount">0</div><div class="label">字幕条数</div></div>
+                <div class="stat"><div class="num" id="duration">0s</div><div class="label">视频时长</div></div>
+                <div class="stat"><div class="num" id="lang">中英</div><div class="label">语言</div></div>
+            </div>
+            <div class="subtitle-list" id="subtitleList"></div>
+            <div class="actions">
+                <button class="btn-download" onclick="downloadSRT()">⬇️ 下载SRT字幕</button>
+                <button class="btn-download" onclick="downloadJSON()">⬇️ 下载JSON</button>
+                <button class="btn-secondary" onclick="copyText()">📋 复制全文</button>
+            </div>
+        </div>
+
+        <div class="card hidden" id="rawSection">
+            <h3 style="margin-bottom:15px;">🔧 原始JSON数据</h3>
+            <pre id="rawData"></pre>
+        </div>
+
+        <div class="card">
+            <h3 style="margin-bottom:15px;">📝 使用说明</h3>
+            <div style="font-size:0.9em;line-height:1.8;color:#aaa;">
+                <p><strong>方法1：直接输入BV号</strong><br>输入BV号后点击"抓取字幕"，工具会自动从bilibili服务器获取字幕数据。</p>
+                <p style="margin-top:15px;"><strong>方法2：通过网络抓包获取</strong><br>在浏览器播放视频时，打开开发者工具(F12) → Network → 过滤"subtitle" → 找到aisubtitle.hdslb.com的请求 → 复制完整URL粘贴到这里。</p>
+                <p style="margin-top:15px;"><strong>方法3：yt-dlp命令行</strong><br><code>yt-dlp --write-auto-subs --sub-lang zh-Hans --convert-subs srt '视频URL'</code></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentData = null;
+        let videoDuration = 0;
+
+        function extractBV(input) {
+            const urlMatch = input.match(/BV\w+/);
+            if (urlMatch) return urlMatch[0];
+            if (/^BV\w+$/.test(input.trim())) return input.trim();
+            return null;
+        }
+
+        async function fetchSubtitles() {
+            const input = document.getElementById('bvInput').value.trim();
+            const bv = extractBV(input);
+            if (!bv) { showStatus('请输入有效的BV号或URL', 'error'); return; }
+            
+            showStatus(`正在获取视频 ${bv} 的字幕信息...`, 'info');
+            
+            // 通过yt-dlp API获取字幕URL（服务端代理方式）
+            // 由于CORS限制，需要通过后端代理
+            try {
+                // 尝试通过yt-dlp获取
+                const response = await fetch(`/api/bilibili-subtitle?bv=${bv}`);
+                const data = await response.json();
+                if (data.success) {
+                    displayResults(data);
+                } else {
+                    showStatus(`获取失败: ${data.error}`, 'error');
+                }
+            } catch(e) {
+                // 如果没有后端API，显示手动抓包说明
+                showStatus('请使用网络抓包方式获取字幕URL，粘贴到下方', 'info');
+                document.getElementById('bvInput').placeholder = '粘贴字幕URL: https://aisubtitle.hdslb.com/bfs/ai_subtitle/prod/...?auth_key=...';
+            }
+        }
+
+        function parseSubtitleUrl(url) {
+            if (!url.includes('aisubtitle.hdslb.com')) {
+                // 可能是BV号，需要提示用户抓包
+                return null;
+            }
+            return url;
+        }
+
+        function formatTime(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = Math.floor(seconds % 60);
+            const ms = Math.floor((seconds % 1) * 1000);
+            if (h > 0) return `${h}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+            return `${m}:${s.toString().padStart(2,'0')}`;
+        }
+
+        function toSRT(subtitles) {
+            return subtitles.map((s, i) => {
+                const start = formatTime(s.from);
+                const end = formatTime(s.to);
+                return `${i + 1}\n${start} --> ${end}\n${s.content}\n`;
+            }).join('\n');
+        }
+
+        function displayResults(data) {
+            currentData = data;
+            const body = data.body || [];
+            videoDuration = body.length > 0 ? body[body.length - 1].to : 0;
+            
+            document.getElementById('totalCount').textContent = body.length;
+            document.getElementById('duration').textContent = formatTime(videoDuration);
+            document.getElementById('resultSection').classList.remove('hidden');
+            
+            const list = document.getElementById('subtitleList');
+            list.innerHTML = body.map(s => `
+                <div class="subtitle-item">
+                    <span class="time">${formatTime(s.from)} - ${formatTime(s.to)}</span>
+                    <span class="content">${s.content}</span>
+                </div>
+            `).join('');
+            
+            document.getElementById('rawData').textContent = JSON.stringify(data, null, 2);
+            document.getElementById('rawSection').classList.remove('hidden');
+            showStatus(`成功获取 ${body.length} 条字幕`, 'success');
+        }
+
+        function downloadSRT() {
+            if (!currentData || !currentData.body) return;
+            const blob = new Blob([toSRT(currentData.body)], { type: 'text/plain' });
+            download(blob, `${currentData.bv || 'subtitles'}.srt`);
+        }
+
+        function downloadJSON() {
+            if (!currentData) return;
+            const blob = new Blob([JSON.stringify(currentData, null, 2)], { type: 'application/json' });
+            download(blob, `${currentData.bv || 'subtitles'}.json`);
+        }
+
+        function copyText() {
+            if (!currentData || !currentData.body) return;
+            const text = currentData.body.map(s => s.content).join('\n');
+            navigator.clipboard.writeText(text);
+            showStatus('已复制到剪贴板', 'success');
+        }
+
+        function download(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function showStatus(msg, type) {
+            const el = document.getElementById('status');
+            el.textContent = msg;
+            el.className = `status-${type}`;
+            el.style.display = 'block';
+        }
+
+        // 页面加载完成
+        document.addEventListener('DOMContentLoaded', () => {
+            showStatus('请输入BV号或粘贴字幕URL抓取字幕', 'info');
+        });
+    </script>
+</body>
+</html>
